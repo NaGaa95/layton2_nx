@@ -44,7 +44,7 @@
 typedef struct {
   uint8_t *rgba;
   double pts; // seconds
-} VideoFrame;
+} MovieFrame;
 
 static struct {
   volatile int active;
@@ -69,7 +69,7 @@ static struct {
 
   int width, height;
 
-  VideoFrame frames[NUM_VFRAMES];
+  MovieFrame frames[NUM_VFRAMES];
   int frame_read, frame_write, frame_count;
   mtx_t lock;
   cnd_t can_produce;
@@ -154,7 +154,7 @@ static void push_video_frame(AVFrame *frm) {
     mtx_unlock(&mp.lock);
     return;
   }
-  VideoFrame *slot = &mp.frames[mp.frame_write];
+  MovieFrame *slot = &mp.frames[mp.frame_write];
   uint8_t *dst[1] = { slot->rgba };
   int dst_stride[1] = { mp.width * 4 };
   sws_scale(mp.sws, (const uint8_t *const *)frm->data, frm->linesize, 0, mp.height, dst, dst_stride);

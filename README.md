@@ -39,6 +39,11 @@ Create a folder for the game on your SD card, `/switch/layton2/`, and place:
 Launch with a **game override** (hold R while starting a title) or a
 forwarder
 
+**Nintendo Switch 2:** use `layton2_nx2.nro` instead of `layton2_nx.nro`, in the same folder with the
+same files, and start it from kaiHEN's Homebrew Menu (hold R while launching a game).
+It runs at 1080p in handheld mode and at the TV's resolution, up to 2160p, when docked.
+A Joy-Con used as a mouse on a surface moves the cursor, and its L/ZL or R/ZR taps.
+
 ## Configuration
 
 `config.txt` is created next to the `.nro` on first run:
@@ -68,6 +73,10 @@ devkitA64 plus these portlibs:
 pacman -S switch-mesa switch-libdrm_nouveau switch-ffmpeg switch-dav1d \
           switch-bzip2 switch-zlib
 ```
+
+For the Switch 2 (`layton2_nx2.nro`), build with `make SWITCH2=1`. It needs the ounce-devkit's libounce
+and libkaihen, and the Switch 2 Mesa SDK (`mesa-26.2.7-switch2-horizon-sdk`) in
+`portlibs/switch2` or given with `SWITCH2_MESA=<path>`.
 
 ## Credits
 

@@ -23,6 +23,7 @@
 #include "opensl.h"
 #include "util.h"
 #include "movie.h" // cutscene audio is mixed into this stream
+#include "nx2_platform.h"
 
 #define SL_RESULT_SUCCESS            0
 #define SL_RESULT_PARAMETER_INVALID  13
@@ -599,7 +600,12 @@ static SLresult eng_CreateAudioPlayer(void *self, void **pPlayer, SLDataSource *
   }
 
   p->running = 1;
-  if (R_FAILED(threadCreate(&p->thread, player_thread, p, NULL, 0x4000, 0x2C, -2))) {
+#ifdef __SWITCH2__
+  const int core = nx2NextWorkerCore();
+#else
+  const int core = -2;
+#endif
+  if (R_FAILED(threadCreate(&p->thread, player_thread, p, NULL, 0x4000, 0x2C, core))) {
     p->running = 0;
     free(p);
     return SL_RESULT_MEMORY_FAILURE;

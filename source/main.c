@@ -33,6 +33,7 @@
 #include "jni.h"
 #include "opensl.h"
 #include "movie.h"
+#include "nx2_platform.h"
 
 static void *heap_so_base = NULL;
 static size_t heap_so_limit = 0;
@@ -72,6 +73,10 @@ void __libnx_initheap(void) {
 }
 
 static void check_syscalls(void) {
+#ifdef __SWITCH2__
+  if (!nx2CanMapCode())
+    fatal_error("Code mapping is unavailable.\nStart kaiHEN's Homebrew Menu by holding R while launching a game.");
+#else
   if (!envIsSyscallHinted(0x77))
     fatal_error("svcMapProcessCodeMemory is unavailable.");
   if (!envIsSyscallHinted(0x78))
@@ -80,6 +85,7 @@ static void check_syscalls(void) {
     fatal_error("svcSetProcessMemoryPermission is unavailable.");
   if (envGetOwnProcessHandle() == INVALID_HANDLE)
     fatal_error("Own process handle is unavailable.");
+#endif
 }
 
 static void check_data(void) {
@@ -91,6 +97,10 @@ static void check_data(void) {
 }
 
 static void set_screen_size(int w, int h) {
+#ifdef __SWITCH2__
+  if (w <= 0 || h <= 0 || w > NX2_MAX_WIDTH || h > NX2_MAX_HEIGHT) {
+    nx2ModeSize(&screen_width, &screen_height);
+#else
   if (w <= 0 || h <= 0 || w > 1920 || h > 1080) {
     if (appletGetOperationMode() == AppletOperationMode_Console) {
       screen_width = 1920;
@@ -99,6 +109,7 @@ static void set_screen_size(int w, int h) {
       screen_width = 1280;
       screen_height = 720;
     }
+#endif
   } else {
     screen_width = w;
     screen_height = h;
@@ -445,6 +456,39 @@ static void panel_to_view(float px, float py, float *gx, float *gy) {
   }
 }
 
+#ifdef __SWITCH2__
+// Switch 2: a Joy-Con sliding on a surface (or a USB mouse) moves the cursor too,
+// and once it has, its L/ZL or R/ZR presses it. Its pointer is in the panel's
+// 1280x720 space, as touches are.
+static int mouse_open, mouse_seen, mouse_active;
+static s32 mouse_x, mouse_y;
+
+static void mouse_init(void) {
+  mouse_open = R_SUCCEEDED(hidInitializeNmouse(NULL, 0, 1280, 720, HidNmousePointerType_Default));
+  if (mouse_open)
+    hidSetMergedNmouseSourceTypes(HidNmouseType_JoyLeft | HidNmouseType_JoyRight | HidNmouseType_StandardMouse);
+}
+
+// moves the cursor to the pointer when it moved; returns whether the pointer's
+// left button is held while the mouse is in use
+static int mouse_update(void) {
+  HidNmouseHandle handle;
+  HidNmouseState state;
+  size_t total = 0;
+  if (!mouse_open || R_FAILED(hidGetMergedNmouseHandle(&handle)) ||
+      R_FAILED(hidGetNmouseStates(handle, &state, 1, &total)) || !total)
+    return 0;
+  if (mouse_seen && (state.x != mouse_x || state.y != mouse_y)) {
+    panel_to_view(state.x, state.y, &cursor_x, &cursor_y);
+    mouse_active = 1;
+  }
+  mouse_seen = 1;
+  mouse_x = state.x;
+  mouse_y = state.y;
+  return mouse_active && (state.buttons & HidMouseButton_Left);
+}
+#endif
+
 static void collect_input(int *touch_num, float *x1, float *y1, float *x2, float *y2) {
   *touch_num = 0;
   *x1 = *y1 = *x2 = *y2 = 0.0f;
@@ -492,7 +536,16 @@ static void collect_input(int *touch_num, float *x1, float *y1, float *x2, float
   if (cursor_x > view_w)  cursor_x = view_w;
   if (cursor_y > view_h)  cursor_y = view_h;
 
-  if (held & (HidNpadButton_ZR | HidNpadButton_R | HidNpadButton_A)) {
+  int pressed = (held & (HidNpadButton_ZR | HidNpadButton_R | HidNpadButton_A)) != 0;
+#ifdef __SWITCH2__
+  if (nx != 0.0f || ny != 0.0f)
+    mouse_active = 0;
+  else if (mouse_update())
+    pressed = 1;
+  if (mouse_active)
+    cursor_shown = 1;
+#endif
+  if (pressed) {
     *touch_num = 1;
     *x1 = cursor_x;
     *y1 = cursor_y;
@@ -662,6 +715,9 @@ int main(int argc, char *argv[]) {
   padConfigureInput(1, HidNpadStyleSet_NpadStandard);
   padInitializeDefault(&pad);
   hidInitializeTouchScreen();
+#ifdef __SWITCH2__
+  mouse_init();
+#endif
 
   // same minimal lifecycle the Vita port drives for this binary; resume()
   // starts CRI audio
